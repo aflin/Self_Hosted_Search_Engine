@@ -164,7 +164,7 @@ rampart web_server/apps/shse.js makeUserdb <username>
 
 # Development
 
-* ``extension/`` is the plugin for Chrome (Manifest V3) and ``extensionv2/`` the same plugin for Firefox (Manifest V2).  Apart from ``manifest.json`` the two are kept identical.
+* ``extension/`` is the plugin for Chrome (Manifest V3) and ``extensionv2/`` the same plugin for Firefox (Manifest V2).  The popup is the same code in both.  The Chrome version sends pages to the server through its background script (and ``offscreen.html``) rather than from the page being visited, which avoids Chrome's local network permission prompt when the server is on your own machine or network; Firefox does not need this.
 * ``./make-extension-packages.sh`` builds the two zip files that are uploaded to the Chrome Web Store and addons.mozilla.org, named for the version in the manifests.
 * ``web_server/apps/shse.js`` is the server.  It needs ``web_server/lib/shse-mcp.js`` for the MCP endpoint, and ``web_server/html/`` for the web pages.  If you link it into another rampart web server rather than using the one here, bring all three.
 * ``docker/update-vendored.sh`` refreshes the files the docker images are built from: a trimmed rampart from the official release, and a copy of ``web_server/``.  ``docker/build-multiarch-glibc.sh`` then builds and pushes the amd64 and arm64 images.

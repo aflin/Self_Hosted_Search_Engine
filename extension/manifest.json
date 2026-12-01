@@ -2,11 +2,12 @@
   "manifest_version": 3,
   "name": "Self Hosted Search Engine",
   "description": "Automatically or manually save contents of visited pages to a self hosted full text search engine.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "author": "Aaron Flin",
   "permissions": [
      "storage",
-     "webRequest"
+     "webRequest",
+     "offscreen"
   ],
   "background": {
     "service_worker": "js/background.js"

@@ -163,8 +163,13 @@ function postdata (surl, obj, msgs, callback){
         };
 
     //console.log("posting to " + surl, obj);
-    $.post(surl,obj, function(data) {
-        if(data.status=='ok') {
+    shse_send(surl, obj, function(ok, data, why) {
+        if(!ok) {
+            // say why, so a failure can be diagnosed from the tooltip alone
+            console.warn('[shse] request to ' + surl + ' failed: ' + why);
+            update_status({color:'red',blink:false, msg:msgs.fail + (why ? ' (' + why + ')' : '')});
+            if(callback) callback(false, {});
+        } else if(data.status=='ok') {
             update_status({color:'green',blink:false, msg:msgs.success});
             if(callback) callback(true, data);
         } else if(data.error) {
@@ -175,10 +180,58 @@ function postdata (surl, obj, msgs, callback){
             update_status({color:'green',blink:false, msg:msgs.success});
             if(callback) callback(true, data);
         }
-    }).fail(function(){
-        update_status({color:'red',blink:false, msg:msgs.fail});
-        if(callback) callback(false, {});
     });
+}
+
+/* Send a request to the shse server.  done(ok, data) is called with the
+   server's parsed reply, or with ok false if it could not be reached.
+
+   The request is NOT made from here.  A content script runs inside the page
+   being visited, and the browser treats its requests as that page's: when
+   the server is on this machine or the local network (https://localhost:8443,
+   https://192.168.1.5 ...) Chrome's Local Network Access protection asks, on
+   every new site, whether e.g. "www.amazon.com" may "access other devices on
+   your local network".  So the request is handed to the extension's
+   background script (js/background.js), which makes it as the extension
+   itself, under the host permissions the user granted at install. */
+var shse_direct=false;   // set when only a request made from this page gets through
+
+function shse_send(surl, obj, done) {
+    // the request made from the page itself, as the plugin always used to
+    function direct(before) {
+        $.post(surl, obj, function(data){
+            shse_direct=true;
+            done(true, data);
+        }).fail(function(x,st,err){
+            done(false, {}, (before ? before + '; from the page: ' : '') + st + ' ' + err);
+        });
+    }
+
+    if(shse_direct || !(window.chrome && chrome.runtime && chrome.runtime.sendMessage)) {
+        direct();
+        return;
+    }
+
+    try {
+        chrome.runtime.sendMessage({type:'shse-post', url:surl, data:obj}, function(resp) {
+            if(chrome.runtime.lastError)
+                direct('no answer from the extension: ' + chrome.runtime.lastError.message);
+            else if(!resp)
+                direct('empty answer from the extension');
+            else if(resp.ok)
+                done(true, resp.data || {});
+            else if(resp.network)
+                // The extension could not reach the server at all.  The page may
+                // still be able to (it is how this worked before), at the price of
+                // the browser's local network prompt.
+                direct(resp.error);
+            else
+                done(false, {}, resp.error || 'unknown error');
+        });
+    } catch(e) {
+        // e.g. the extension was reloaded while this page stayed open
+        done(false, {}, 'could not reach the extension: ' + e.message);
+    }
 }
 
 var box,a,button,rec,del,snap;
