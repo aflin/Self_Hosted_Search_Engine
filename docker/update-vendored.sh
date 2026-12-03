@@ -95,10 +95,9 @@ fetch_rampart() {
 sync_web() {
     local arch=$1 dest="$HERE/dockerfiles/$arch/rampart" f
     rm -rf "$dest/web_server"
-    mkdir -p "$dest/web_server/apps" "$dest/web_server/lib" "$dest/web_server/logs"
+    mkdir -p "$dest/web_server/apps" "$dest/web_server/logs"
 
     cp "$REPO/web_server/apps/shse.js"            "$dest/web_server/apps/"
-    cp "$REPO"/web_server/lib/*.js                "$dest/web_server/lib/"
     cp "$REPO/web_server/public_suffix_list.dat"  "$dest/web_server/"
     cp "$REPO/web_server/logs/.gitignore"         "$dest/web_server/logs/"
     # inside a container, httpOnly mode listens on 80

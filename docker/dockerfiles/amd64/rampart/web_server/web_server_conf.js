@@ -287,12 +287,23 @@ if(process.argv[2] == "newcert") {
 
     var testport=22375;
 
+    var crypto = require("rampart-crypto");
+    var certdir = working_directory + '/certs';
+
     var cf=process.argv[3];
     var kf=process.argv[4];
     if(!cf || !kf) {
         printf("newcert requires the names (without path) of the cert file and the key file (in that order)\n  e.g. rampart web_server_conf.js newcert mycert.pem privkey.pem\n");
         process.exit(1);
     }
+    // names of files in ./certs, nothing else: no path, and nothing a shell or a
+    // path could be made to misread.  (This is also reached from the web page.)
+    [cf, kf].forEach(function(n) {
+        if(!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(n)) {
+            fprintf(stderr, "newcert: '%s' is not the name of a file in the './certs' directory\n", n);
+            process.exit(1);
+        }
+    });
     var cstat = stat(working_directory + '/certs/' + cf);
     if(!cstat) {
         printf("newcert: '%s' not found in the './certs' directory\n", cf);
@@ -304,19 +315,26 @@ if(process.argv[2] == "newcert") {
         process.exit(1);
     }
 
-    //check modulus matches
-    var cmod = shell('openssl x509 -noout -modulus -in ' + working_directory +'/certs/'+cf);
-    var kmod = shell('openssl rsa -noout -modulus -in ' + working_directory + '/certs/'+kf);
-    if (kmod.stderr) {
-        fprintf(stderr,"%s openssl error: %s\n", kf, kmod.stderr);
+    //check modulus matches (rampart-crypto reads both: no openssl command is run)
+    var cmod, kmod;
+    try {
+        cmod = crypto.cert_info(readFile(certdir + '/' + cf)).publicKeyModulus;
+    } catch(e) {
+        fprintf(stderr,"%s is not a certificate: %s\n", cf, e.message.split('\n')[0]);
         process.exit(1);
     }
-    if (cmod.stderr) {
-        fprintf(stderr,"%s openssl error: %s\n", cf, cmod.stderr);
+    try {
+        kmod = crypto.rsa_components(readFile(certdir + '/' + kf, {returnString:true})).modulus;
+    } catch(e) {
+        fprintf(stderr,"%s is not an RSA private key: %s\n", kf, e.message.split('\n')[0]);
+        process.exit(1);
+    }
+    if (!cmod) {
+        fprintf(stderr,"%s does not hold an RSA public key\n", cf);
         process.exit(1);
     }
 
-    if (cmod.stdout != kmod.stdout) {
+    if (String(cmod).toLowerCase() != String(kmod).toLowerCase()) {
         fprintf(stderr, "key and cert do not match (different modulus)\n");
         process.exit(1);
     }
@@ -329,10 +347,17 @@ if(process.argv[2] == "newcert") {
     if(servuser=='root')
         servuser = serverConf.user?serverConf.user:'nobody';
 
+    // everything in ./certs to the server's user (was: chown user certs/*)
+    function owncerts() {
+        readDir(certdir).forEach(function(f) {
+            try { chown(certdir + '/' + f, servuser); } catch(e) {}   // e.g. a link to a file that is gone
+        });
+    }
+
     if(cstat.owner != servuser) {
         if(iam=='root') {
-            shell(`chown ${servuser} ${working_directory}/certs/*`);
-            shell(`chmod 644 ${working_directory}/certs/${cf}`);
+            owncerts();
+            chmod(certdir + '/' + cf, "644");
         } else {
             if(cwrperm != 'r') {
                 fprintf(stderr,"newcert: '%s' is not ownend by %s and is not world readable\n", cf, cstat.owner);
@@ -343,22 +368,26 @@ if(process.argv[2] == "newcert") {
 
     if(kstat.owner != servuser) {
         if(iam=='root') {
-            shell(`chown ${servuser} ${working_directory}/certs/*`);
-            shell(`chmod 600 ${working_directory}/certs/${kf}`);
+            owncerts();
+            chmod(certdir + '/' + kf, "600");
+            kstat = stat(certdir + '/' + kf);          // as it is now
         } else {
             fprintf(stderr,"newcert: '%s' is not ownend by %s\n", kf, kstat.owner);
             process.exit(1);
         }
     }
     if(kstat.permissions != "-rw-------") {
-        fprintf(stderr,"newcert: '%s' has permissions %s, should be '-rw-------'\n", kf, kstat.owner);
+        fprintf(stderr,"newcert: '%s' has permissions %s, should be '-rw-------'\n", kf, kstat.permissions);
         process.exit(1);
     }
 
+    // The links the server reads.  lstat, not stat: a link whose file has gone
+    // is still in the way of the new one, and still what to go back to.
     var lcert=serverConf.sslCertFile, lkey=serverConf.sslKeyFile;
-    if(stat(lcert))
+    var hadcert=!!lstat(lcert), hadkey=!!lstat(lkey);
+    if(hadcert)
         rename(lcert, lcert+'.old');
-    if(stat(lkey))
+    if(hadkey)
         rename(lkey, lkey+'.old');
 
     symlink(cf,lcert);
@@ -398,15 +427,17 @@ if(process.argv[2] == "newcert") {
     kill(pid,15);
 
     if(startfail) {
+        // put back what was there before
         rmFile(lcert);
         rmFile(lkey);
-        rename(lcert+'.old', lcert);
-        rename(lkey+'.old', kcert);
+        if(hadcert) rename(lcert+'.old', lcert);
+        if(hadkey)  rename(lkey+'.old', lkey);
+        fprintf(stderr, "The previous certificate and key are still the active ones.\n");
         process.exit(1);
     }
 
-    rmFile(lcert + '.old');
-    rmFile(lkey + '.old');
+    if(hadcert) rmFile(lcert + '.old');
+    if(hadkey)  rmFile(lkey + '.old');
 
     var spid = parseInt(readFile( working_directory + '/server.pid', true));
 

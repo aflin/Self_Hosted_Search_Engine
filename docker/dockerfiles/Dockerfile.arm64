@@ -1,7 +1,15 @@
 FROM frolvlad/alpine-glibc
 
-# Install certs and bash
-RUN apk add --no-cache ca-certificates bash; \
+# Install certs, bash, and the full "ps" (procps).
+#
+# procps is not optional.  Rampart's index updater (rampart-sqlUpdate.js) asks
+# "ps -o pid= -p PID" whether another updater, or the process that owns a
+# temporary index file, is still alive.  Alpine's built in (busybox) ps has no
+# -p option, so every process looked dead: each database connection started
+# another updater daemon (33 of them after a little use), and each one deleted
+# the others' in-progress index files as "stale".  An index update then left
+# the full text index without its files, and searches found nothing.
+RUN apk add --no-cache ca-certificates bash procps; \
     mkdir /data
 
 WORKDIR /usr/local
@@ -11,7 +19,6 @@ COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY arm64/libstdc++.so.6.0.28 /usr/glibc-compat/lib/libstdc++.so.6.0.28
 COPY arm64/libstdc++.so.6 /usr/glibc-compat/lib/libstdc++.so.6
 COPY arm64/libgcc_s.so.1 /usr/glibc-compat/lib/libgcc_s.so.1
-COPY arm64/openssl /usr/local/bin/openssl
 
 
 RUN chmod +x /usr/local/bin/entrypoint.sh

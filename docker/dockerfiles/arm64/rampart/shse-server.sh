@@ -54,40 +54,22 @@ if [ ! -e $CDIR ]; then
 fi
 
 if [ ! -e ${LCERT} ] ; then
-    echo "Creating self signed certificate request"
-    cat > ${CONF} <<ENDOFFILE
-[CA_default]
-copy_extensions = copy
-
-[req]
-default_bits = 4096
-prompt = no
-default_md = sha256
-distinguished_name = req_distinguished_name
-x509_extensions = v3_ca
-
-[req_distinguished_name]
-C = US
-ST = California
-L = San Francisco
-O = SHSE_SELF_SIGNED
-OU = SHSE
-emailAddress = shse@shse.none
-CN = shse.none
-
-[v3_ca]
-basicConstraints = CA:FALSE
-keyUsage = digitalSignature, keyEncipherment
-subjectAltName = @alternate_names
-
-[alternate_names]
-DNS.1 = localhost
-DNS.2 = *.localhost
-ENDOFFILE
-
     echo "Creating self signed certificate and server key"
 
-    openssl req -x509 -nodes -days 3650 -newkey rsa:4096 -keyout "${NKEY}" -out "${NCERT}" -config "${CONF}" || die "openssl error"
+    # Made by rampart itself (rampart-crypto's gen_cert): no openssl needed.
+    # Valid for ten years, for localhost and *.localhost.
+    SHSE_NEWKEY="${NKEY}" SHSE_NEWCERT="${NCERT}" "$RAMPART" -c '
+        var crypto = require("rampart-crypto"), u = rampart.utils;
+        var res = crypto.gen_cert(
+            "/C=US/ST=California/L=San Francisco/O=SHSE_SELF_SIGNED/OU=SHSE/emailAddress=shse@shse.none/CN=shse.none",
+            { bits: 4096, days: 3650, subjectAltName: ["localhost", "*.localhost"] }
+        );
+        u.fprintf(process.env.SHSE_NEWKEY, "%s", res.key);
+        u.chmod(process.env.SHSE_NEWKEY, "600");
+        u.fprintf(process.env.SHSE_NEWCERT, "%s", res.cert);
+    ' || die "could not create the certificate"
+    [ -s "${NKEY}" ] && [ -s "${NCERT}" ] || die "could not create the certificate"
+
     ln -s "$CFILE" "$LCERT"
     ln -s "$KFILE" "$LKEY"
 fi
@@ -101,6 +83,15 @@ id nobody &>/dev/null || {
 
 chown -R nobody ${WDIR} || {
     echo "could not change ownership of the current directory to \"nobody\"."
+    die "Server Start Failed"
+}
+
+# The certificates too, when certs is a link to somewhere else (as in the docker
+# image, where it is /data/certs): chown -R above does not follow the link, and
+# the server, running as nobody, must be able to read the key to list, check
+# and re-activate it from the Certificates page.
+chown -R nobody "${CDIR}/." || {
+    echo "could not change ownership of ${CDIR} to \"nobody\"."
     die "Server Start Failed"
 }
 

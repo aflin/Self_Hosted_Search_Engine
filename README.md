@@ -16,11 +16,11 @@ We have not yet published to the Safari store.
 # Server
 
 ## Direct Use:
-The server requires [rampart](https://rampart.dev/) version 0.7.5 or later, and ``openssl``.  Clone this repo and start the server with
+The server requires [rampart](https://rampart.dev/) version 0.7.5 or later.  Clone this repo and start the server with
 ```
 sudo ./shse-server.sh
 ```
-It must be started as root: it listens on ports 443 and 80, then drops to the user ``nobody``, and it changes the ownership of the ``web_server`` directory to that user.  The first time it runs it creates a self signed certificate.  Your database is kept in ``web_server/data``.
+It must be started as root: it listens on ports 443 and 80, then drops to the user ``nobody``, and it changes the ownership of the ``web_server`` directory to that user.  The first time it runs it creates a self signed certificate, valid for ten years.  Your database is kept in ``web_server/data``.
 
 More configuration can be found in the [web_server/web_server_conf.js](web_server/web_server_conf.js) file.
 
@@ -166,7 +166,7 @@ rampart web_server/apps/shse.js makeUserdb <username>
 
 * ``extension/`` is the plugin for Chrome (Manifest V3) and ``extensionv2/`` the same plugin for Firefox (Manifest V2).  The popup is the same code in both.  The Chrome version sends pages to the server through its background script (and ``offscreen.html``) rather than from the page being visited, which avoids Chrome's local network permission prompt when the server is on your own machine or network; Firefox does not need this.
 * ``./make-extension-packages.sh`` builds the two zip files that are uploaded to the Chrome Web Store and addons.mozilla.org, named for the version in the manifests.
-* ``web_server/apps/shse.js`` is the server.  It needs ``web_server/lib/shse-mcp.js`` for the MCP endpoint, and ``web_server/html/`` for the web pages.  If you link it into another rampart web server rather than using the one here, bring all three.
+* ``web_server/apps/shse.js`` is the whole server in one file, including the MCP endpoint, so it can be dropped into the ``apps/`` directory of another rampart web server.  The web pages also need the files in ``web_server/html/`` (``js/shse.js``, ``js/shse-admin.js``, ``js/hist.js``, ``css/common.css``, ``css/shse.css``, ``css/results.css`` and the images); the browser plugin and MCP clients need only ``shse.js``.
 * ``docker/update-vendored.sh`` refreshes the files the docker images are built from: a trimmed rampart from the official release, and a copy of ``web_server/``.  ``docker/build-multiarch-glibc.sh`` then builds and pushes the amd64 and arm64 images.
 
 # License Caveats
